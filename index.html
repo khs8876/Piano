@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f0f14">
+<link rel="icon" href="icon-192.png">
+<title>피아노 라이브</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0f0f14;color:#eee;font-family:system-ui,"Malgun Gothic",sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+button,input,textarea{font:inherit}
+button{cursor:pointer;border:0;border-radius:8px;padding:8px 14px;background:#2b2b36;color:#eee;min-height:42px;touch-action:manipulation;white-space:nowrap}
+button.red{background:#e0323c;font-weight:700}
+button.on{background:#e0323c}
+button:disabled{opacity:.45}
+input[type=text],textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #444;background:#1a1a22;color:#fff;user-select:text;-webkit-user-select:text;min-width:0}
+.hidden{display:none!important}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+header{display:flex;gap:10px;align-items:center;padding:6px 10px;flex-wrap:wrap}
+header b{margin-right:auto}header span{font-size:13px;color:#ccc}
+nav{display:flex;gap:6px;padding:0 10px 6px;overflow-x:auto;flex:none}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,38%);grid-template-rows:minmax(0,1fr);gap:8px;padding:0 10px}
+@media(orientation:portrait){main{grid-template-columns:1fr;grid-template-rows:minmax(0,2fr) minmax(0,3fr)}}
+#stage{position:relative;border-radius:12px;overflow:hidden;background:#141018;min-height:0}
+#stage>svg{position:absolute;inset:0;width:100%;height:100%}
+#badge{position:absolute;top:8px;left:8px;background:#555;border-radius:6px;padding:3px 10px;font-size:13px;font-weight:700}
+#badge.live{background:#e0323c}
+#overlay{position:absolute;left:8px;right:8px;bottom:8px;display:flex;flex-direction:column;gap:6px}
+#overlay>div{background:#000b;border-radius:8px;padding:7px 10px;font-size:13px}
+#side{display:flex;flex-direction:column;min-height:0;background:#181820;border-radius:12px;padding:8px;gap:6px}
+#ctrl{display:flex;flex-direction:column;gap:6px;flex:none;max-height:55%;overflow:auto}
+#side.full #ctrl{flex:1;max-height:none}
+#side.full #chat,#side.full #say{display:none}
+#chat{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;font-size:14px;gap:4px}
+#chat p{flex:none}
+#chat b{color:#8ab4ff;margin-right:6px;font-weight:600}
+#chat p.don{background:#ffcf33;color:#221;border-radius:6px;padding:4px 6px}
+#chat p.don b,#chat p.sub b{color:inherit}
+#chat p.sub{background:#1f7a46;border-radius:6px;padding:4px 6px}
+#chat p.me b{color:#ff8fab}#chat p.rv b{color:#ffa45c}
+#say{display:flex;gap:6px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.row{display:flex;gap:8px;align-items:center;background:#22222c;border-radius:10px;padding:7px 10px;flex:none}
+.row>div{flex:1;min-width:0}.row small,.note{display:block;color:#aaa;font-size:12px}
+.sw{width:44px;height:44px;border-radius:50%;padding:0;border:3px solid #444;min-height:0;flex:none}
+.sw.on{border-color:#fff}
+.bar{height:18px;background:#7a3b3b;border-radius:9px;overflow:hidden;flex:none}.bar i{display:block;height:100%;background:#4aa3ff;width:50%;transition:width .5s}
+#tools{padding:6px 10px;display:flex;gap:6px;align-items:center;font-size:12px;overflow-x:auto;flex:none}
+#tools button{font-size:13px}
+#midiState{white-space:nowrap}
+#keys{display:block;width:100%;height:clamp(130px,26vh,250px);flex:none;touch-action:none}
+#modal{position:fixed;inset:0;background:#000c;display:flex;align-items:center;justify-content:center;z-index:9;padding:12px}
+#sheet{background:#181820;border-radius:16px;width:100%;max-width:640px;max-height:100%;display:flex;flex-direction:column;padding:14px;gap:10px}
+#mbody{overflow:auto;display:flex;flex-direction:column;gap:8px}
+textarea{height:130px}
+#alert{position:fixed;z-index:10;pointer-events:none;top:64px;left:50%;transform:translateX(-50%);width:min(90%,520px);text-align:center;background:#ffcf33;color:#221;border-radius:10px;padding:9px;font-weight:700}
+.float{position:absolute;bottom:60px;font-size:28px;animation:up 1.8s ease-out forwards;pointer-events:none}
+@keyframes up{to{transform:translateY(-200px);opacity:0}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><b id="title"></b>
+    <span>👀 <i id="viewers">0</i></span><span>👍 <i id="likes">0</i></span><span>🔔 <i id="subs">0</i> <i id="tier"></i></span><span>🪙 <i id="money">0</i></span>
+    <button id="subBtn">👥 구독자</button><button id="setBtn">⚙️ 채널</button><button id="backupBtn">💾 백업</button>
+  </header>
+  <nav id="tabs"></nav>
+  <main>
+    <div id="stage">
+      <svg id="scene" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet"></svg>
+      <div id="badge">OFFLINE</div>
+      <div id="overlay"></div>
+    </div>
+    <div id="side">
+      <div id="ctrl"></div>
+      <div id="chat"></div>
+      <form id="say"><input type="text" id="msg" placeholder="채팅 입력" maxlength="60"><button>보내기</button></form>
+    </div>
+  </main>
+  <div id="playbar">
+    <div id="tools">
+      <button id="bleBtn">📶 블루투스</button><button id="bleAllBtn">🔍 모든 장치</button><button id="midiBtn">🔌 USB</button>
+      <span id="midiState">연결 안 됨 (화면 건반 사용 가능)</span>
+      <button id="octDown">◀</button><button id="octUp">▶</button><button id="rangeBtn">88건반</button>
+      <label><input type="checkbox" id="snd"> 앱 소리</label>
+      <button id="fullBtn">⛶</button>
+    </div>
+    <canvas id="keys"></canvas>
+  </div>
+</div>
+<div id="alert" class="hidden"></div>
+<div id="modal" class="hidden"><div id="sheet"><div class="row"><div id="mtitle"></div><button id="mclose">닫기</button></div><div id="mbody"></div></div></div>
+
+<script>
+'use strict';
+/* ───────── 공통 도구 ───────── */
+const $=id=>document.getElementById(id), rnd=a=>a[Math.random()*a.length|0], irnd=(a,b)=>a+(Math.random()*(b-a+1)|0);
+const fmt=n=>Math.floor(n).toLocaleString('ko-KR'), today=()=>new Date().toLocaleDateString('sv');
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
+const btn=(text,fn,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b};
+const row=(title,desc,...bs)=>{const r=el('div',undefined,'row'),d=el('div',title);d.append(el('small',desc));r.append(d,...bs);return r};
+const tabsRow=(list,cur,fn)=>{const t=el('div',undefined,'tabs');list.forEach(([k,n])=>t.append(btn(n,()=>fn(k),k===cur?'on':'')));return t};
+
+/* ───────── 상품 목록 ───────── */
+const SKIN={f:'#ffd9bd',m:'#f3c6a0'};
+const hairs=(g,list)=>list.map(([name,price,b,f],i)=>({id:g+'h'+i,g,name,price,b,f}));
+const B={none:'',bob:'M44 66Q34 118 58 112L102 112Q126 118 116 66Z',long:'M46 68Q34 142 60 140L100 140Q126 142 114 68Z',xlong:'M46 68Q24 158 58 158L102 158Q136 158 114 68Z',
+ wavy:'M46 68Q30 82 44 96Q28 112 46 124Q38 142 66 134L94 134Q122 142 114 124Q132 112 116 96Q130 82 114 68Z',pony:'M108 52Q146 60 130 128Q126 100 106 82Z',twin:'M50 62Q10 70 24 132Q34 98 52 86ZM110 62Q150 70 136 132Q126 98 108 86Z',
+ bun:'M80 14a17 17 0 1 0 .1 0Z',buns:'M52 28a14 14 0 1 0 .1 0ZM108 28a14 14 0 1 0 .1 0Z',braid:'M104 70Q132 82 116 96Q134 108 116 120Q130 132 112 146Q100 130 108 120Q96 108 108 96Q94 84 104 70Z',
+ nape:'M48 70Q44 106 62 106L98 106Q116 106 112 70Z',wolf:'M46 68L36 118L54 106L58 126L70 108L90 108L102 126L106 106L124 118L114 68Z',knot:'M80 24a12 12 0 1 0 .1 0Z'};
+const F={side:'M45 74Q42 36 80 38T115 74Q96 68 88 54Q72 72 45 74Z',full:'M45 76Q42 34 80 36T115 76L108 64Q80 56 52 64Z',center:'M45 80Q40 36 80 38T115 80Q90 66 80 48Q70 66 45 80Z',
+ curly:'M44 72Q36 56 52 52Q50 34 68 40Q78 28 90 40Q108 34 108 52Q124 56 116 72Q104 58 94 62Q84 52 72 62Q58 54 44 72Z',short:'M46 66Q46 38 80 38T114 66Q80 50 46 66Z',spiky:'M44 68L50 40L60 50L68 28L80 44L94 26L98 46L114 38L116 68Q80 50 44 68Z',
+ mash:'M44 80Q38 32 80 34T116 80L104 70Q80 74 56 70Z',two:'M50 60Q48 30 86 32Q120 36 112 70Q100 52 80 54Q64 56 50 60Z',buzz:'M48 62Q52 42 80 42T112 62Q80 52 48 62Z',pomp:'M46 66Q40 30 64 24Q96 8 112 34Q120 50 114 66Q96 46 46 66Z'};
+const HAIRS={
+ f:hairs('f',[['단발',0,'bob','full'],['긴 생머리',0,'long','side'],['똥머리',0,'bun','side'],['포니테일',1500,'pony','side'],['양갈래',2000,'twin','full'],['웨이브',3000,'wavy','center'],['투번',3000,'buns','full'],['땋은 머리',4000,'braid','side'],['히메컷',5000,'xlong','full'],['뽀글 펌',5000,'wavy','curly'],['숏컷',2500,'none','mash']]),
+ m:hairs('m',[['짧은 머리',0,'none','short'],['가르마',0,'none','center'],['댄디컷',0,'none','mash'],['투블럭',1500,'none','two'],['스파이크',2000,'none','spiky'],['버즈컷',1000,'none','buzz'],['곱슬 펌',3000,'none','curly'],['리젠트',4000,'none','pomp'],['울프컷',5000,'wolf','side'],['묶은 머리',3500,'knot','two'],['장발',5000,'nape','center']])};
+const COLORS=[['#2b1d16',0],['#8b5a2b',0],['#111118',0],['#e6c066',1000],['#d9607a',1500],['#5b6ee1',1500],['#b03a2e',1500],['#7d5bbe',2000],['#2e9e8f',2000],['#cfd3da',3000],['#ff8c42',1500],['#f6e7b0',2500],['#6b8e23',2000],['#4fc3f7',2500],['#ffb7d5',2500],['#ffffff',4000]];
+
+// 의상: [id, 성별(null=공용), 분류, 이름, 가격, 색, 모양]
+const OUTFITS=[
+ ['f0','f','day','흰 티셔츠',0,'#f2f2f2','tee'],['f1','f','day','네이비 후드',0,'#2c3e6b','hood'],['f2','f','day','노랑 니트',0,'#e9b949','knit'],
+ ['m0','m','day','검정 티셔츠',0,'#26262e','tee'],['m1','m','day','회색 후드',0,'#777d88','hood'],['m2','m','day','하늘 셔츠',0,'#7fb3e6','shirt'],
+ ['fd1','f','day','핑크 가디건',3000,'#e58aa8','shirt'],['fd2','f','day','세일러 블라우스',5000,'#f5f7ff','sailor'],['fd3','f','day','줄무늬 니트',4000,'#c0392b','stripe'],
+ ['md1','m','day','데님 셔츠',3000,'#3f6ea8','shirt'],['md2','m','day','줄무늬 티',3000,'#2e7d5b','stripe'],['md3','m','day','버건디 니트',5000,'#7b2d3b','knit'],
+ ['dress',null,'contest','연주회 드레스',5000,'#b83b6e','dress'],['cf2','f','contest','밤하늘 드레스',12000,'#26306b','dress'],['cf3','f','contest','샴페인 드레스',20000,'#d9bd82','dress'],['cf4','f','contest','순백 드레스',35000,'#f4f1ea','dress'],
+ ['tux',null,'contest','연주회 턱시도',5000,'#15151a','suit'],['cm2','m','contest','네이비 정장',12000,'#1d2b52','suit'],['cm3','m','contest','와인 정장',20000,'#5e1f2d','suit'],['cm4','m','contest','백색 연미복',35000,'#ece8df','suit'],
+ ['t1',null,'theme','산타 옷',8000,'#c62828','santa'],['t2',null,'theme','설빔 한복',10000,'#2f8f83','hanbok'],['t3',null,'theme','별무늬 잠옷',6000,'#5a4b9a','star'],['t4',null,'theme','벚꽃 셔츠',8000,'#f7b6c8','star']
+].map(([id,g,cat,name,price,color,kind])=>({id,g,cat,name,price,color,kind}));
+
+// 소품·장비: [id, 분류(acc|gear|room), 슬롯, 이름, 가격, 효과]
+const GOODS=[
+ ['ribbon','acc','head','🎀 리본',3000],['glasses','acc','face','👓 동그란 안경',5000],['headphone','acc','head','🎧 헤드폰',12000],['crown','acc','head','👑 왕관',100000],
+ ['sk_white','gear','skin','🤍 화이트 피아노',8000],['sk_walnut','gear','skin','🤎 월넛 피아노',12000],['sk_rose','gear','skin','🌸 로즈 피아노',20000],['sk_gold','gear','skin','✨ 골드 피아노',60000],
+ ['mic','gear','mic','🎙️ 고급 마이크',20000,'후원 확률 +30%'],['light','gear','light','⭕ 링라이트',30000,'구독 확률 +30%'],['camera','gear','camera','📷 4K 카메라',50000,'시청자 +20%'],['amp','gear','amp','🔊 버스킹 앰프',15000,'팁 +20%'],
+ ['plant','room','plant','🪴 화분',5000],['lamp','room','lamp','💡 스탠드 조명',10000],['window','room','window','🌃 야경 창문',25000],['cat','room','cat','🐈 고양이',40000],['neon','room','neon','🎵 네온 사인',15000],['fairy','room','fairy','🌟 꼬마전구',8000],['rug','room','rug','🟥 러그',6000],['shelf','room','books','📚 책장',9000],['bear','room','bear','🧸 곰 인형',7000]
+].map(([id,cat,slot,name,price,fx])=>({id,cat,slot,name,price,fx}));
+const SKINS={sk_white:['#eee','#999'],sk_walnut:['#5b3a26','#8a5f41'],sk_rose:['#c9768d','#f1b6c5'],sk_gold:['#a8832b','#ffe08a']};
+
+/* ───────── 저장 ───────── */
+function sanitize(d){
+  d=d&&typeof d==='object'?d:{};
+  const num=(v,def=0)=>Number.isFinite(v)&&v>=0?v:def, str=(v,n)=>typeof v==='string'?v.slice(0,n):'', strs=a=>Array.isArray(a)?a.filter(x=>typeof x==='string'):[];
+  const arr=a=>Array.isArray(a)?a.filter(x=>x&&typeof x==='object'):[];
+  const old=d.v!==2, gender=d.gender==='m'?'m':'f';
+  const known=id=>GOODS.some(g=>g.id===id)||OUTFITS.some(o=>o.id===id)||[...HAIRS.f,...HAIRS.m].some(h=>h.id===id)||COLORS.some(c=>c[0]===id);
+  const owned=[...new Set(strs(d.owned).filter(known))];
+  const equip={};for(const g of GOODS)if(owned.includes(g.id)&&d.equip&&d.equip[g.slot]===g.id)equip[g.slot]=g.id;
+  let hair=HAIRS[gender].find(h=>h.id===d.hair),outfit=OUTFITS.find(o=>o.id===d.outfit);
+  if(old){hair=HAIRS.f[[0,1,2][d.style]??0];outfit=OUTFITS.find(o=>o.id===(d.equip&&d.equip.outfit))||OUTFITS[0]}
+  return {v:2,channel:str(d.channel,20),name:str(d.name,12),gender,
+    hair:(hair||HAIRS[gender][0]).id,color:COLORS.some(c=>c[0]===(old?d.hair:d.color))?(old?d.hair:d.color):COLORS[0][0],
+    outfit:(outfit&&(!outfit.g||outfit.g===gender)?outfit:OUTFITS.find(o=>o.g===gender)).id,
+    subs:num(d.subs),money:num(d.money),owned,equip,
+    list:arr(d.list).filter(x=>typeof x.n==='string').map(x=>({n:x.n.slice(0,20),d:str(x.d,10),money:num(x.money),thanked:str(x.thanked,10)})).slice(-500),blocked:strs(d.blocked),
+    songs:arr(d.songs).filter(x=>typeof x.name==='string'&&Array.isArray(x.iv)&&x.iv.length>=7&&x.iv.every(Number.isInteger)).slice(0,20).map(x=>({name:x.name.slice(0,20),iv:x.iv.slice(0,14)})),
+    rewarded:strs(d.rewarded).slice(-200),
+    trophies:arr(d.trophies).filter(t=>['금','은','동'].includes(t.medal)).slice(-100).map(t=>({medal:t.medal,contest:str(t.contest,10),date:str(t.date,10)})),
+    showTrophy:d.showTrophy!==false,badges:strs(d.badges),buskDone:num(d.buskDone),buskBonus:num(d.buskBonus),bestRank:num(d.bestRank,0)};
+}
+let S;
+try{S=sanitize(JSON.parse(localStorage.getItem('pianoLive')||'{}'))}catch(e){S=sanitize({})}
+const save=()=>{try{localStorage.setItem('pianoLive',JSON.stringify(S))}catch(e){}};
+const owns=id=>S.owned.includes(id), on=id=>Object.values(S.equip).includes(id);
+
+/* ───────── 캐릭터: 베이스 → 뒷머리 → 의상 → 얼굴 → 앞머리 ───────── */
+const TORSO='M45 160Q48 108 80 108T115 160Z';
+function outfitSVG(o){
+  const t=`<path d="${o.kind==='dress'?'M38 160Q52 110 80 108T122 160Z':TORSO}" fill="${o.color}" stroke="#0003"/>`;
+  const x={tee:'<path d="M68 109Q80 124 92 109" stroke="#0003" stroke-width="3" fill="none"/>',
+   hood:'<path d="M60 112Q80 140 100 112" stroke="#0004" stroke-width="6" fill="none"/><path d="M73 128v18M87 128v18" stroke="#fff9" stroke-width="2"/>',
+   knit:'<path d="M55 135h50M50 148h60" stroke="#0002" stroke-width="5"/>',
+   shirt:'<path d="M66 108L80 124L94 108L86 106L80 114L74 106Z" fill="#fff"/><path d="M80 124v34" stroke="#0004" stroke-width="2"/>',
+   stripe:'<path d="M56 128h48M50 142h60M47 155h66" stroke="#fff8" stroke-width="5"/>',
+   sailor:'<path d="M58 111L80 138L102 111L92 108L80 122L68 108Z" fill="#2c4a8a"/><path d="M80 134l-8 14h16z" fill="#e0323c"/>',
+   suit:'<path d="M66 109L80 150L94 109Z" fill="#fff"/><path d="M70 111L80 116L90 111V121L80 116L70 121Z" fill="#c0392b"/><path d="M62 112L78 150M98 112L82 150" stroke="#8886" stroke-width="3"/>',
+   dress:'<path d="M62 112Q80 128 98 112" stroke="#fff9" stroke-width="4" fill="none"/><g fill="#fff"><circle cx="66" cy="142" r="2"/><circle cx="96" cy="136" r="2"/><circle cx="84" cy="152" r="2"/></g>',
+   santa:'<path d="M80 108v52" stroke="#fff" stroke-width="9"/><path d="M45 156h70" stroke="#fff" stroke-width="8"/><circle cx="80" cy="130" r="3" fill="#222"/>',
+   hanbok:'<path d="M45 160Q48 135 56 132H104Q112 135 115 160Z" fill="#d9486b"/><path d="M64 110L90 136M96 110L82 124" stroke="#fff" stroke-width="6"/><path d="M90 134l12 24" stroke="#ffcf33" stroke-width="6"/>',
+   star:'<g fill="#ffe98a" font-size="12"><text x="57" y="135">★</text><text x="90" y="128">✦</text><text x="74" y="154">★</text><text x="98" y="152">✦</text></g>'};
+  return t+x[o.kind];
+}
+function lookOf(){return {gender:S.gender,hair:S.hair,color:S.color,outfit:S.outfit,acc:[S.equip.head,S.equip.face]}}
+function charSVG(L){
+  const h=[...HAIRS.f,...HAIRS.m].find(x=>x.id===L.hair), o=OUTFITS.find(x=>x.id===L.outfit), skin=SKIN[L.gender], c=L.color, a=L.acc||[];
+  return `<path d="M50 160Q52 112 80 110T110 160Z" fill="${skin}"/><rect x="72" y="100" width="16" height="16" fill="${skin}"/>
+  ${B[h.b]?`<path d="${B[h.b]}" fill="${c}"/>`:''}
+  ${outfitSVG(o)}
+  <circle cx="80" cy="75" r="34" fill="${skin}"/><circle cx="68" cy="80" r="3.5" fill="#222"/><circle cx="92" cy="80" r="3.5" fill="#222"/>
+  ${L.gender==='f'?'<path d="M63 78l-6-1M97 78l6-1" stroke="#222" stroke-width="2"/><g fill="#ff8a9a" opacity=".45"><circle cx="60" cy="90" r="5"/><circle cx="100" cy="90" r="5"/></g>':'<path d="M61 70h13M86 70h13" stroke="#3a2a20" stroke-width="3"/>'}
+  <path d="M71 93Q80 101 89 93" stroke="#a0453c" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="${F[h.f]}" fill="${c}" stroke="#0003"/>
+  ${a.includes('glasses')?'<g fill="none" stroke="#333" stroke-width="2.5"><circle cx="68" cy="80" r="10"/><circle cx="92" cy="80" r="10"/><path d="M78 79h4"/></g>':''}
+  ${a.includes('ribbon')?'<path d="M100 47L87 38V57ZM100 47L113 38V57Z" fill="#e0323c"/><circle cx="100" cy="47" r="4" fill="#a81f28"/>':''}
+  ${a.includes('headphone')?'<path d="M45 76Q42 30 80 30T115 76" stroke="#555" stroke-width="6" fill="none"/><rect x="37" y="68" width="13" height="24" rx="6" fill="#e0323c"/><rect x="110" y="68" width="13" height="24" rx="6" fill="#e0323c"/>':''}
+  ${a.includes('crown')?'<path d="M60 42L57 20L70 30L80 14L90 30L103 20L100 42Z" fill="#ffcf33" stroke="#b8860b" stroke-width="2"/>':''}`;
+}
+
+/* ───────── 무대 ───────── */
+function pianoSVG(skin,tx,ty,sc){
+  const [body,edge]=SKINS[skin]||['#111','#444'];
+  return `<g transform="translate(${tx},${ty}) scale(${sc})"><rect x="40" y="0" width="320" height="95" rx="6" fill="${body}" stroke="${edge}" stroke-width="3"/><rect x="60" y="20" width="280" height="24" fill="#f4f4f4" stroke="#222"/>
+  ${Array.from({length:27},(_,i)=>[2,6].includes(i%7)?'':`<rect x="${67+i*10}" y="20" width="6" height="14" fill="#111"/>`).join('')}<text x="200" y="73" fill="#888" font-size="14" text-anchor="middle">CLP-825</text></g>`;
+}
+const player=(L,x,y,sc,skin,px,py,psc,id)=>`<g ${id?`id="${id}"`:''} transform="translate(${x},${y}) scale(${sc})">${charSVG(L)}</g>${pianoSVG(skin,px,py,psc)}`;
+const hands=(y,sc,x0)=>`<circle id="hl" cx="${x0-50*sc}" cy="${y}" r="${13*sc}" fill="${SKIN[S.gender]}"/><circle id="hr" cx="${x0+50*sc}" cy="${y}" r="${13*sc}" fill="${SKIN[S.gender]}"/>`;
+function roomSVG(){
+  let s='<rect x="-600" width="1600" y="-600" height="1500" fill="#2a2140"/><rect x="-600" width="1600" y="240" height="660" fill="#3a2a2a"/>';
+  if(on('window'))s+='<rect x="20" y="40" width="100" height="90" rx="4" fill="#0b1c3d" stroke="#8a7a66" stroke-width="5"/><path d="M70 40v90M20 85h100" stroke="#8a7a66" stroke-width="3"/><circle cx="98" cy="60" r="9" fill="#ffe9a8"/><path d="M28 128v-24h18v24M50 128v-34h14v34M80 128v-20h28v20" fill="#27406e"/>';
+  if(on('fairy'))s+='<path d="M0 8Q100 38 200 8T400 8" stroke="#555" fill="none"/>'+Array.from({length:13},(_,i)=>`<circle cx="${15+i*31}" cy="${18+(i%2)*8}" r="4" fill="${['#ffd54f','#ff8a80','#80d8ff'][i%3]}"/>`).join('');
+  if(on('neon'))s+='<g fill="none" stroke="#ff5ca8" stroke-width="3"><rect x="138" y="24" width="124" height="34" rx="10"/></g><text x="200" y="47" fill="#7ff" font-size="17" font-weight="700" text-anchor="middle">♪ ON AIR ♪</text>';
+  if(on('shelf'))s+='<rect x="12" y="140" width="66" height="100" fill="#6d4c33"/>'+[150,182,214].map(y=>`<rect x="17" y="${y}" width="56" height="24" fill="#2a1d14"/><path d="M22 ${y+24}v-20M30 ${y+24}v-18M38 ${y+24}v-22M50 ${y+24}v-17" stroke="#e8a25a" stroke-width="5"/>`).join('');
+  if(on('lamp'))s+='<path d="M362 250V105" stroke="#999" stroke-width="4"/><path d="M342 110L350 80H374L382 110Z" fill="#ffd57a"/><ellipse cx="362" cy="130" rx="40" ry="22" fill="#ffd57a" opacity=".18"/>';
+  if(on('light'))s+='<circle cx="290" cy="75" r="24" fill="none" stroke="#fff7d6" stroke-width="8"/>';
+  if(S.showTrophy&&S.trophies.length){const t=S.trophies.slice(-5);s+='<path d="M282 165H400" stroke="#8a6a4a" stroke-width="6"/>'+t.map((x,i)=>{const c={금:'#ffcf33',은:'#d8dde6',동:'#c98a55'}[x.medal],X=292+i*22;return `<path d="M${X} 142h16q0 14-8 14t-8-14Z" fill="${c}"/><path d="M${X+8} 156v5M${X+2} 162h12" stroke="${c}" stroke-width="3"/>`}).join('')}
+  return s;
+}
+function roomFront(){
+  let s='';
+  if(on('rug'))s+='<ellipse cx="200" cy="292" rx="150" ry="10" fill="#a23b3b"/>';
+  if(on('plant'))s+='<g transform="translate(22,262)"><path d="M10 0Q-12-28 2-40Q14-24 10 0Q14-36 30-38Q34-16 10 0" fill="#3fae6a"/><path d="M-2 0H24L19 30H3Z" fill="#b5653a"/></g>';
+  if(on('cat'))s+='<g transform="translate(318,184)" fill="#e8a25a"><ellipse cx="20" cy="17" rx="18" ry="11"/><circle cx="6" cy="6" r="11"/><path d="M-4 1L-2-12L5-4ZM8-4L15-12L16 1Z"/><path d="M36 18Q50 14 44 0" stroke="#e8a25a" stroke-width="5" fill="none"/><circle cx="2" cy="5" r="1.8" fill="#222"/><circle cx="11" cy="5" r="1.8" fill="#222"/></g>';
+  if(on('bear'))s+='<g transform="translate(345,252)" fill="#b07a4f"><circle cx="8" cy="0" r="7"/><circle cx="32" cy="0" r="7"/><circle cx="20" cy="10" r="15"/><ellipse cx="20" cy="33" rx="17" ry="16"/><circle cx="15" cy="8" r="2" fill="#222"/><circle cx="25" cy="8" r="2" fill="#222"/></g>';
+  if(on('mic'))s+='<path d="M130 205L150 170" stroke="#777" stroke-width="4"/><rect x="143" y="150" width="17" height="26" rx="8" fill="#c9c9d2" transform="rotate(30 151 163)"/>';
+  if(on('camera'))s+='<g transform="translate(330,26)"><rect width="44" height="28" rx="5" fill="#333"/><circle cx="22" cy="14" r="10" fill="#111" stroke="#8ab4ff" stroke-width="3"/></g>';
+  return s;
+}
+const STREETS=[['한낮 거리','#8fd0f5','#9a9a9a',0],['노을 거리','#f0906a','#6d5a66',3],['밤거리','#141c3a','#333844',7],['축제 광장','#3b1d5a','#5a3b3b',15]];
+const street=()=>STREETS.filter(x=>S.buskDone>=x[3]).pop();
+function drawScene(mode=view(), look=lookOf(), skin=S.equip.skin){
+  let s;
+  if(mode==='busk'){const st=street();
+    s=`<rect x="-600" width="1600" y="-600" height="1500" fill="${st[1]}"/><path d="M0 215V110h60v40h40V80h70v70h30V100h80v60h40V70h80v145Z" fill="#0004"/><rect x="-600" width="1600" y="215" height="685" fill="${st[2]}"/>`;
+    if(st[3]>=15)s+='<text x="30" y="60" font-size="34">🎆</text><text x="330" y="50" font-size="34">🎇</text>';
+    s+=player(look,96,40,1.3,skin,0,210,1,'body')+hands(232,1,200);
+    s+=Array.from({length:Math.min(12,Math.floor(ses?.crowd||0))},(_,i)=>`<text x="${i%2?20+i*14:352-i*14}" y="${290-(i%3)*7}" font-size="28">${['🧍','🧍‍♀️','🧒','🧑'][i%4]}</text>`).join('');
+    if(on('amp'))s+='<g transform="translate(14,200)"><rect width="42" height="42" rx="4" fill="#222"/><circle cx="21" cy="23" r="13" fill="#555"/></g>';
+  }else if(mode==='contest'){
+    s='<rect x="-600" width="1600" y="-600" height="1500" fill="#160f1c"/><path d="M-600 -600H70Q50 150 80 260H-600ZM1000 -600H330Q350 150 320 260H1000Z" fill="#8c1c2c"/><path d="M200 0L90 260H310Z" fill="#fff" opacity=".08"/><rect x="-600" width="1600" y="255" height="645" fill="#5a3b26"/>';
+    s+=player(look,96,35,1.3,skin,0,205,1,'body')+hands(227,1,200);
+  }else if(mode==='collab'){
+    const r=ses?.rival||RIVALS[rivalSel];
+    s='<rect x="-600" y="-600" width="800" height="1500" fill="#1d2b4a"/><rect x="200" y="-600" width="800" height="1500" fill="#4a2130"/>'+player(look,28,70,.9,skin,0,185,.5,'body')+hands(196,.5,100)+player(r.look,228,70,.9,null,200,185,.5)
+      +`<text x="200" y="45" fill="#fff" font-size="30" font-weight="800" text-anchor="middle">VS</text>`;
+  }else s=roomSVG()+player(look,96,35,1.3,skin,0,205,1,'body')+hands(227,1,200)+roomFront();
+  $('scene').innerHTML=s;
+}
+
+/* ───────── 알림·채팅 ───────── */
+let alertT;
+function toast(t){$('alert').textContent=t;$('alert').classList.remove('hidden');clearTimeout(alertT);alertT=setTimeout(()=>$('alert').classList.add('hidden'),3000)}
+function float(e){const d=el('div',e,'float');d.style.left=10+Math.random()*75+'%';$('stage').append(d);setTimeout(()=>d.remove(),1800)}
+function say(nick,text,cls=''){const p=el('p',undefined,cls);p.append(el('b',nick),text);$('chat').append(p);while($('chat').children.length>40)$('chat').firstChild.remove()}
+let recentLines=[];
+function line(pool){let t,i=0;do t=rnd(pool);while(recentLines.includes(t)&&++i<8);recentLines=[t,...recentLines].slice(0,5);return t.replace('{name}',S.name).replace('{channel}',S.channel)}
+
+/* ───────── 구독자 ───────── */
+const NICKS=['쇼팽러버','건반요정','민트초코','퇴근한직장인','새벽감성','도레미','클라비노바','야옹집사','봄날','라라랜드','은하수','감자칩'];
+const ADJ=['졸린','행복한','수줍은','용감한','반짝','말랑','새벽의','느긋한','신난','다정한'],NOUN=['고양이','건반','수달','달빛','토끼','음표','감자','펭귄','구름','다람쥐'];
+function newName(){for(let i=0;i<30;i++){const n=rnd(ADJ)+rnd(NOUN)+(i>10?irnd(1,99):'');if(!S.list.some(x=>x.n===n)&&!S.blocked.includes(n))return n}return '팬'+Date.now()%100000}
+function viewerName(){if(S.list.length&&Math.random()<.45)return rnd(S.list).n;const f=NICKS.filter(n=>!S.blocked.includes(n));return f.length?rnd(f):newName()}
+function addSubs(n,show=true){
+  for(let i=0;i<n;i++){const name=newName();S.subs++;S.list.push({n:name,d:today(),money:0,thanked:''});if(S.list.length>500)S.list.shift();if(show&&i<3)say(name,'🔔 구독했어요!','sub')}
+  if(n){float('🔔');save();hud();checkRank()}
+}
+function donate(nick,amt,text){const fan=S.list.find(x=>x.n===nick);if(fan)fan.money+=amt;S.money+=amt;if(ses)ses.money+=amt;say(nick,`🪙 ${fmt(amt)} 슈퍼챗! ${text}`,'don');toast(`${nick}님 ${fmt(amt)}코인 후원 🎉`);float('🪙');save();hud()}
+const tierOf=n=>n>=10000?'플래티넘':n>=1000?'골드':n>=100?'실버':'루키';
+function hud(){$('title').textContent=`${S.channel} · ${S.name}`;$('viewers').textContent=fmt(ses?.viewers??ses?.crowd??0);$('likes').textContent=fmt(ses?.likes||0);$('subs').textContent=fmt(S.subs);$('tier').textContent=tierOf(S.subs);$('money').textContent=fmt(S.money)}
+
+/* ───────── MIDI 분석 엔진 ───────── */
+const held=new Set(),sustained=new Set();let pedal=false,hist=[],lastNote=0,likesAcc=0;
+const weird={on:false,clean:0,why:''};
+function detectWeird(now){
+  const w=hist.filter(x=>now-x.t<4000);
+  const last8=w.slice(-8),cnt={};last8.forEach(x=>cnt[x.n]=(cnt[x.n]||0)+1);
+  if(Object.values(cnt).some(c=>c>=6))return '연타';
+  const h=[...held].sort((a,b)=>a-b);
+  if(h.length>=6&&h.filter((n,i)=>i&&n-h[i-1]<=2).length>=3)return '뭉개기';
+  const l=w.slice(-6);
+  if(l.length===6&&l.every((x,i)=>!i||Math.abs(x.n-l[i-1].n)>=24))return '난타';
+  return '';
+}
+function judge(now,gap){
+  const why=detectWeird(now);
+  if(why){if(!weird.on){say(viewerName(),line(['건반 고장 났나요? ㅋㅋ','고양이가 밟았나?','이건 신곡인가요...?','귀가 놀랐어요 😂']));toast(`⚠️ ${why} 감지 · 보상 일시 정지`);if(ses)onWeird()}weird.on=true;weird.why=why;weird.clean=0}
+  else if(weird.on){if(!weird.clean||gap>2000)weird.clean=now;else if(now-weird.clean>=3000){weird.on=false;toast('✅ 정상 연주로 돌아왔어요')}}
+}
+function analyze(){
+  const now=Date.now(),w=hist.filter(x=>now-x.t<4000),n=w.length;
+  const avgV=n?w.reduce((a,x)=>a+x.v,0)/n:0, sdV=n?Math.sqrt(w.reduce((a,x)=>a+(x.v-avgV)**2,0)/n):0;
+  const low=w.filter(x=>x.n<48).length,high=w.filter(x=>x.n>=72).length,both=w.some(x=>x.n<60)&&w.some(x=>x.n>=60);
+  let chords=0,size=0,start=0;for(const x of w){if(x.t-start<=60)size++;else{start=x.t;size=1}if(size===3)chords++}
+  const speed=n/4,variety=new Set(w.map(x=>x.n)).size,silence=lastNote?(now-lastNote)/1000:999;
+  const score=n?Math.min(100,variety*4+Math.min(speed,5)*5+Math.min(sdV,25)*1.2+(both?10:0)+Math.min(chords,3)*4):0;
+  return {n,speed,avgV,sdV,low,high,both,chords,silence,score,playing:silence<4&&n>0};
+}
+
+/* 멜로디(간격) 인식 */
+let melody=[],rec=null;const matched={};
+function pushMelody(arr,n,t){const last=arr[arr.length-1];if(last&&t-last.t<=60){if(n>last.n)last.n=n}else arr.push({n,t})}
+function matchSong(){
+  const iv=melody.slice(1).map((x,i)=>x.n-melody[i].n);let best=null;
+  for(const s of S.songs){let k=0;
+    for(let j=0;j<s.iv.length;j++){let m=0;while(m<=j&&m<iv.length&&s.iv[j-m]===iv[iv.length-1-m])m++;k=Math.max(k,m)}
+    const need=Math.min(s.iv.length,Math.max(6,Math.ceil(s.iv.length*.7)));
+    const stage=k>=need?2:k>=4?1:0;if(stage&&(!best||stage>best.stage))best={s,stage};
+  }
+  return best;
+}
+function songCheck(){
+  if(!ses||weird.on||!['live','busk'].includes(ses.mode))return;
+  const m=matchSong();if(!m)return;const now=Date.now(),k=m.s.name,st=matched[k]||(matched[k]={hint:0,hit:0});
+  if(m.stage===2&&now-st.hit>60000){st.hit=now;ses.songAt=now;say(viewerName(),`${k} 맞죠?! 🎶`);
+    if(ses.mode==='live'){donate(viewerName(),2000,`${k} 최고!`);ses.viewers+=5;addSubs(1)}else{ses.crowd+=4;ses.tips+=1000;say('🎶','곡 매칭! 행인이 몰려들어요','sub')}}
+  else if(m.stage===1&&now-st.hint>30000&&now-st.hit>60000){st.hint=now;say(viewerName(),line(['어? 이거...','이 멜로디 들어봤는데?','설마 그 곡?']))}
+}
+
+/* ───────── 소리·입력 ───────── */
+let ac;const voices={};
+function tone(n,v){ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();stopTone(n);
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type='triangle';o.frequency.value=440*2**((n-69)/12);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v/127*.3,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+2.5);o.connect(g).connect(ac.destination);o.start();o.stop(t+2.6);voices[n]={o,g}}
+function stopTone(n){const x=voices[n];if(!x)return;const t=ac.currentTime;x.g.gain.cancelScheduledValues(t);x.g.gain.setTargetAtTime(0,t,.08);x.o.stop(t+.5);delete voices[n]}
+function noteOn(n,v,fromPiano){
+  const now=Date.now(),gap=lastNote?now-lastNote:99999;
+  held.add(n);sustained.delete(n);lastNote=now;hist.push({n,v,t:now,dur:0});hist=hist.slice(-200);
+  if(!fromPiano||$('snd').checked)tone(n,v);
+  const h=$(n<60?'hl':'hr');if(h){const y=+h.dataset.y||+h.getAttribute('cy');h.dataset.y=y;h.setAttribute('cy',y+10);setTimeout(()=>h.setAttribute('cy',y),90)}
+  if(gap>2000)melody=[];pushMelody(melody,n,now);melody=melody.slice(-30);
+  if(rec){pushMelody(rec.notes,n,now);if(rec.notes.length>15)finishRec();else if(rec.status)rec.status.textContent=`녹음 중 ${rec.notes.length}/15음 (8음 이상이면 저장 가능)`}
+  judge(now,gap);
+  if(ses){if(ses.mode==='contest'){ses.started=true;const clash=hist.slice(-6,-1).some(x=>now-x.t<=60&&Math.abs(x.n-n)===1);if(clash)ses.miss++}
+    if(ses.mode==='busk'&&ses.sec<20)ses.early++;songCheck();checkMission()}
+  drawKeys();
+}
+function noteOff(n){for(let i=hist.length-1;i>=0;i--)if(hist[i].n===n){hist[i].dur=Date.now()-hist[i].t;break}held.delete(n);if(pedal)sustained.add(n);else stopTone(n);drawKeys()}
+function releaseAll(){held.clear();sustained.clear();pedal=false;Object.keys(voices).forEach(k=>stopTone(k));drawKeys()}
+function onMidi({data:[s,a,b]}){const c=s&0xf0;
+  if(c===0x90&&b>0)noteOn(a,b,true);else if(c===0x80||c===0x90)noteOff(a);
+  else if(c===0xb0&&a===64){pedal=b>=64;if(!pedal){sustained.forEach(n=>{if(!held.has(n))stopTone(n)});sustained.clear()}}}
+$('midiBtn').onclick=async()=>{const st=$('midiState');
+  if(!navigator.requestMIDIAccess)return st.textContent='USB MIDI를 지원하지 않는 브라우저예요.';
+  try{const m=await navigator.requestMIDIAccess();const bind=()=>{const ins=[...m.inputs.values()].filter(i=>i.state!=='disconnected');ins.forEach(i=>i.onmidimessage=onMidi);
+      st.textContent=ins.length?'✅ '+ins.map(i=>i.name).join(', '):'USB 장치를 못 찾았어요';if(ins.length)setFull(true);else releaseAll()};m.onstatechange=bind;bind()}
+  catch(e){st.textContent='MIDI 권한이 차단됐어요.'}};
+/* 블루투스 MIDI 직접 연결 */
+let run=0,sysex=false,msg=[];
+function bleData(dv){const b=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);let ts=false;
+  for(let i=1;i<b.length;i++){const x=b[i];
+    if(x&0x80){if(!ts){ts=true;continue}ts=false;if(x===0xf0){sysex=true;run=0;msg=[]}else if(x===0xf7)sysex=false;else if(x<0xf8){sysex=false;run=x<0xf0?x:0;msg=[]}}
+    else{ts=false;if(sysex||!run)continue;msg.push(x);const need=(run&0xe0)===0xc0?1:2;if(msg.length===need){if(need===2)onMidi({data:[run,...msg]});msg=[]}}}}
+async function bleConnect(all){
+  const st=$('midiState'),SVC='03b80e5a-ede8-4b33-a751-6ce34ec4c700',CHR='7772e5db-3868-4112-a1a9-f2669d106bf3';
+  if(!navigator.bluetooth)return st.textContent='이 환경은 블루투스 연결을 지원하지 않아요.';
+  try{st.textContent='블루투스 피아노 찾는 중…';
+    const dev=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:[SVC]}:{filters:[{services:[SVC]}]});
+    st.textContent=(dev.name||'피아노')+' 연결 중…';
+    const ch=await(await(await dev.gatt.connect()).getPrimaryService(SVC)).getCharacteristic(CHR);
+    run=0;sysex=false;msg=[];ch.oncharacteristicvaluechanged=e=>bleData(e.target.value);await ch.startNotifications();setFull(true);
+    dev.ongattserverdisconnected=()=>{releaseAll();st.textContent='블루투스 연결이 끊겼어요.'};st.textContent='✅ '+(dev.name||'피아노');
+  }catch(e){st.textContent=e.name==='NotFoundError'?'피아노를 선택하지 않았거나 못 찾았어요.':'블루투스 연결 실패: '+e.message}
+}
+$('bleBtn').onclick=()=>bleConnect(false);$('bleAllBtn').onclick=()=>bleConnect(true);
+const KB={KeyA:60,KeyW:61,KeyS:62,KeyE:63,KeyD:64,KeyF:65,KeyT:66,KeyG:67,KeyY:68,KeyH:69,KeyU:70,KeyJ:71,KeyK:72};
+addEventListener('keydown',e=>{if(e.repeat||['INPUT','TEXTAREA'].includes(e.target.tagName)||!KB[e.code])return;noteOn(KB[e.code],90)});
+addEventListener('keyup',e=>{if(KB[e.code]&&held.has(KB[e.code]))noteOff(KB[e.code])});
+
+/* 화면 건반 */
+const cv=$('keys'),cx=cv.getContext('2d'),black=n=>[1,3,6,8,10].includes(n%12);let rects=[],full=false,base=48;
+function sizeKeys(){if(!cv.clientWidth)return;cv.width=cv.clientWidth;cv.height=cv.clientHeight;rects=[];const H=cv.height,from=full?21:base,to=full?108:base+36;
+  let whites=0;for(let n=from;n<=to;n++)if(!black(n))whites++;const w=cv.width/whites;let x=0;
+  for(let n=from;n<=to;n++)if(black(n))rects.push({n,x:x-w*.3,w:w*.6,h:H*.62,b:true});else{rects.push({n,x,w,h:H,b:false});x+=w}drawKeys()}
+function drawKeys(){for(const b of [false,true])for(const r of rects)if(r.b===b){cx.fillStyle=held.has(r.n)?'#ff5c7a':b?'#111':'#f4f4f4';cx.fillRect(r.x,0,r.w,r.h);cx.strokeStyle='#777';cx.strokeRect(r.x,0,r.w,r.h)}}
+const pointers={};
+cv.onpointerdown=e=>{const b=cv.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top,hit=r=>x>=r.x&&x<r.x+r.w&&y<r.h;const r=rects.find(r=>r.b&&hit(r))||rects.find(r=>!r.b&&hit(r));if(r){pointers[e.pointerId]=r.n;cv.setPointerCapture(e.pointerId);noteOn(r.n,y>r.h*.6?105:70)}};
+cv.onpointerup=cv.onpointercancel=e=>{const n=pointers[e.pointerId];if(n!==undefined){noteOff(n);delete pointers[e.pointerId]}};
+function setFull(v){full=v;$('rangeBtn').textContent=v?'큰 건반':'88건반';sizeKeys()}
+$('rangeBtn').onclick=()=>setFull(!full);
+$('octDown').onclick=()=>{base=Math.max(24,base-12);setFull(false)};$('octUp').onclick=()=>{base=Math.min(72,base+12);setFull(false)};
+$('fullBtn').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()};
+addEventListener('resize',sizeKeys);
+
+/* ───────── 세션 공통 ───────── */
+let ses=null,tab='live',shopSub='salon',wake=null;
+const view=()=>['busk','contest','collab'].includes(tab)?tab:'live';
+const awake=()=>navigator.wakeLock?.request('screen').then(l=>wake=l).catch(()=>{});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ses)awake()});
+function begin(o){ses={sec:0,money:0,likes:0,songAt:0,...o};hist=[];melody=[];lastNote=0;weird.on=false;Object.keys(matched).forEach(k=>delete matched[k]);$('chat').innerHTML='';awake();
+  $('badge').textContent={live:'● LIVE',busk:'● 버스킹',contest:'● 콩쿨',collab:'● 합방'}[ses.mode];$('badge').classList.add('live');render()}
+function end(){ses=null;wake?.release();wake=null;$('overlay').innerHTML='';$('badge').textContent='OFFLINE';$('badge').classList.remove('live');save();render()}
+function overlay(...texts){$('overlay').innerHTML='';texts.filter(Boolean).forEach(t=>$('overlay').append(el('div',t)))}
+function onWeird(){if(ses.mode==='busk'){ses.tipStop=6;ses.combo=0;ses.clean=0}}
+function result(title,lines){openModal(title);lines.forEach(t=>$('mbody').append(el('p',t)))}
+function pay(cost){if(S.money<cost){toast(`코인이 ${fmt(cost-S.money)} 부족해요`);return false}S.money-=cost;save();hud();return true}
+setInterval(()=>{
+  if(!ses)return;const a=analyze();
+  if(ses.mode==='contest'&&!ses.started)return overlay('🎹 첫 음을 누르면 60초 심사가 시작돼요');
+  ses.sec++;
+  if(a.playing&&!weird.on&&Math.random()<.3+a.score/150){const k=irnd(1,1+a.score/25);ses.likes+=k;if(Math.random()<.3)float(rnd(['❤️','🎵','👏']))}
+  ({live:tickLive,busk:tickBusk,contest:tickContest,collab:tickCollab})[ses.mode](a);
+  hud();
+},1000);
+
+/* ───────── ① 라이브 ───────── */
+const PERSONA={
+ 열혈팬:{any:['{name}님 최고 ❤️','{channel} 평생 구독!','오늘도 왔어요!'],fast:['손 안 보여!! 🔥','달려달려!'],slow:['이 여운... 눈물 나','천천히도 너무 좋아'],loud:['와 박력 🔥','심장 뛴다'],soft:['속삭이는 것 같아 🥹'],chord:['화음 미쳤다!!'],low:['저음 쿵쿵 좋아'],high:['반짝반짝 ✨']},
+ 전문가:{any:['터치가 안정적이네요','프레이징이 좋습니다'],fast:['속주에서도 박이 유지되네요','패시지가 깔끔합니다'],slow:['루바토가 인상적이에요','템포를 여유 있게 쓰시네요'],loud:['포르테의 울림이 좋아요'],soft:['피아니시모 컨트롤 훌륭합니다'],chord:['보이싱이 풍성하네요'],dyn:['다이내믹 대비가 살아 있어요'],flat:['강약을 조금 더 주면 좋겠어요'],both:['양손 밸런스 좋네요'],low:['왼손이 든든합니다'],high:['고음역 음색이 맑아요']},
+ 뉴비:{any:['우와 처음 왔는데 좋다','이 채널 왜 이제 알았지','손가락 보고 싶다'],fast:['이게 사람 손이야?'],slow:['잠 솔솔 온다 🌙'],loud:['깜짝이야 ㅋㅋ 멋져'],soft:['조용해서 힐링돼요'],chord:['소리가 꽉 찼어!'],low:['웅장해...'],high:['오르골 같아']}};
+function liveChat(a){
+  const who=viewerName(),fan=S.list.find(x=>x.n===who),p=fan&&fan.money>0?'열혈팬':rnd(Object.keys(PERSONA)),P=PERSONA[p];
+  const tags=[a.speed>3.5&&'fast',a.speed<1.2&&'slow',a.avgV>90&&'loud',a.avgV<55&&'soft',a.chords&&'chord',a.sdV>16&&'dyn',a.n>5&&a.sdV<6&&'flat',a.both&&'both',a.low>a.n/2&&'low',a.high>a.n/2&&'high'].filter(t=>t&&P[t]);
+  say(`[${p}] ${who}`,line(tags.length&&Math.random()<.65?P[rnd(tags)]:P.any));
+}
+const MISSIONS=[{t:'도-미-솔을 동시에!',ok:()=>[0,4,7].every(p=>[...held].some(n=>n%12===p))},{t:'아주 높은 음 ✨',ok:()=>[...held].some(n=>n>=96)},{t:'묵직한 저음',ok:()=>[...held].some(n=>n<=36)},{t:'화음 4개 음 한 번에!',ok:()=>held.size>=4}];
+function checkMission(){const m=ses?.mission;if(m&&!weird.on&&m.ok()){ses.mission=null;donate(m.nick,m.amt,'미션 성공!')}}
+function startLive(){const bonus=S.buskBonus;S.buskBonus=0;begin({mode:'live',viewers:3+bonus+Math.min(30,Math.sqrt(S.subs)),rest:false,likes:0,mission:null,peak:0,subs0:S.subs,leave:0});say('📢',`${S.channel} 라이브 시작!`);if(bonus)say('🎸',`버스킹에서 만난 ${bonus}명이 따라왔어요`,'sub')}
+function tickLive(a){
+  const boost=on('camera')?1.2:1;
+  if(!ses.rest){
+    if(a.playing){const target=(3+Math.sqrt(S.subs)*3+a.score*(1+S.subs/200))*boost;
+      if(target>ses.viewers)ses.viewers+=(target-ses.viewers)*.2;else if(!weird.on)ses.viewers+=(target-ses.viewers)*.03}
+    else if(a.silence>15&&ses.sec>15){if(++ses.leave>=5){ses.leave=0;ses.viewers=Math.max(3,ses.viewers-irnd(1,2))}}
+    if(a.silence<=15)ses.leave=0;
+  }
+  ses.peak=Math.max(ses.peak,ses.viewers);
+  if(ses.rest){if(ses.sec%12===0)say(viewerName(),line(['천천히 쉬세요~','물 마시고 와요','기다릴게요 ☕']))}
+  else if(!a.playing){if(ses.sec%5===0)say(viewerName(),line(a.silence>15&&ses.sec>15?['저 먼저 갈게요 👋','연주 끝났나요?','조용하네...']:['다음 곡 기다리는 중 👀','신청곡 받아요?','{name}님 하이!']))}
+  else if(!weird.on){
+    if(Math.random()<Math.min(.85,.3+ses.viewers/80))liveChat(a);
+    if(S.fresh){const f=S.fresh;if(f.hair)say(viewerName(),line(['머리 바꿨네요! 잘 어울려요 💇','새 머리 예쁘다']));if(f.outfit)say(viewerName(),line(['오늘 옷 뭐야 너무 좋아 👗','새 옷이다!']));delete S.fresh}
+    if(S.showTrophy&&S.trophies.length&&Math.random()<.04)say(viewerName(),line(['뒤에 트로피 뭐야 대박 🏆',`${rnd(S.trophies).medal}상 트로피 멋있다`,'콩쿨 수상자셨어?']));
+    if(Math.random()<a.score/900*(on('light')?1.3:1)){ses.viewers+=1;addSubs(1)}
+    if(Math.random()<a.score/2200*(on('mic')?1.3:1))donate(viewerName(),rnd([1000,1000,2000,5000]),rnd(['커피값!','앵콜!','잘 듣고 있어요']));
+    if(!ses.mission&&Math.random()<.03)ses.mission={...rnd(MISSIONS),nick:viewerName(),amt:rnd([1000,2000,3000]),left:20};
+  }
+  if(ses.mission&&--ses.mission.left<=0)ses.mission=null;
+  overlay(weird.on&&'⚠️ 이상 연주 · 3초간 정상 연주하면 복귀',ses.rest&&'☕ 잠시 쉬는 중',ses.mission&&`🎯 ${ses.mission.nick}: ${ses.mission.t} (${fmt(ses.mission.amt)}코인 · ${ses.mission.left}초)`);
+}
+function stopLive(){const s=ses;say('📊',`${Math.floor(s.sec/60)}분 ${s.sec%60}초 · 최고 ${fmt(s.peak)}명 · 새 구독 ${S.subs-s.subs0} · 후원 ${fmt(s.money)}코인 · 좋아요 ${fmt(s.likes)}`,'sub');end()}
+
+/* ───────── ③ 콩쿨 ───────── */
+const CONTESTS=[{name:'초급',fee:1000,cut:[35,50,65],prize:[1500,3000,6000]},{name:'중급',fee:5000,cut:[45,60,75],prize:[7000,14000,28000]},{name:'고급',fee:20000,cut:[55,70,85],prize:[28000,56000,110000]}];
+const contestWear=()=>{const ok=OUTFITS.filter(o=>o.cat==='contest'&&owns(o.id)&&(!o.g||o.g===S.gender));return ok.find(o=>o.id===S.outfit)||ok[0]};
+function startContest(c){const w=contestWear();if(!w)return toast('옷가게에서 콩쿨용 드레스·정장을 먼저 구입해 주세요');if(!pay(c.fee))return;
+  S.outfit=w.id;begin({mode:'contest',c,sum:0,miss:0,gap:0,bad:0,started:false});say('🎼',`${c.name} 콩쿨 · 조용히 경청해 주세요`)}
+const contestScore=()=>Math.max(0,Math.round(ses.sum/Math.max(1,ses.sec)-ses.miss-ses.gap*.5-ses.bad*1.5));
+function tickContest(a){
+  if(a.silence>3)ses.gap++;if(weird.on)ses.bad++;else if(a.playing)ses.sum+=a.score;
+  if(ses.sec%10===0)say('심사위원',line(weird.on?['...무슨 곡이죠?','감점하겠습니다']:a.playing?['좋은 흐름입니다','음색이 고르네요','조금 더 표현해 보세요']:['공백이 길군요']));
+  overlay(`⏱ ${60-ses.sec}초 · 현재 ${contestScore()}점 (동 ${ses.c.cut[0]} / 은 ${ses.c.cut[1]} / 금 ${ses.c.cut[2]})`,`실수 ${ses.miss} · 공백 ${ses.gap}초 · 이상 연주 ${ses.bad}초`);
+  if(ses.sec>=60){const score=contestScore(),c=ses.c,r=c.cut.filter(x=>score>=x).length;
+    if(r){const medal=['동','은','금'][r-1];S.money+=c.prize[r-1];S.trophies.push({medal,contest:c.name,date:today()});end();result('🏆 입상!',[`${c.name} 콩쿨 ${medal}상 · ${score}점`,`상금 ${fmt(c.prize[r-1])}코인 + ${medal} 트로피 (방 꾸미기에서 전시)`])}
+    else{end();result('콩쿨 결과',[`${score}점 · 입상하지 못했어요.`,`동상 기준은 ${c.cut[0]}점이에요.`])}
+    hud();drawScene()}
+}
+
+/* ───────── ④ 버스킹 ───────── */
+function startBusk(){begin({mode:'busk',crowd:3,tips:0,combo:0,clean:0,tipStop:0,early:0,sum:0,peak:3,leave:0});say('🎸','60초 버스킹 시작!')}
+function tickBusk(a){
+  if(a.playing&&!weird.on){let r=.6*(1+a.score/100);if(ses.early>=8)r*=1.5;if(Date.now()-ses.songAt<15000)r*=2;ses.crowd=Math.min(60,ses.crowd+r);ses.sum+=a.score;
+    if(++ses.clean%4===0)ses.combo=Math.min(10,ses.combo+1)}
+  if(a.silence>8&&ses.sec>8){ses.combo=0;if(++ses.leave>=3){ses.leave=0;ses.crowd=Math.max(2,ses.crowd-irnd(1,3))}}else ses.leave=0;
+  if(ses.tipStop>0)ses.tipStop--;
+  else if(a.playing&&!weird.on&&Math.random()<Math.min(.6,ses.crowd/40)){const t=Math.round(irnd(1,5)*40*(1+ses.combo*.1)*(on('amp')?1.2:1));ses.tips+=t;say('행인',`🪙 ${fmt(t)} 팁!`,'don')}
+  if(a.playing&&!weird.on&&Math.random()<.35)say('행인',line(['오 잘 친다','영상 찍어야지 📱','잠깐만 듣고 가자','한 곡 더!']));
+  ses.peak=Math.max(ses.peak,ses.crowd);drawScene();
+  overlay(`⏱ ${60-ses.sec}초 · 👥 ${Math.floor(ses.crowd)}명 · 모인 팁 ${fmt(ses.tips)} · 콤보 x${(1+ses.combo*.1).toFixed(1)}`,ses.tipStop&&`⚠️ 팁 정지 ${ses.tipStop}초`);
+  if(ses.sec>=60){const pts=ses.sum/60*.7+Math.min(ses.peak,40)*.75,g=pts>=75?'S':pts>=60?'A':pts>=45?'B':pts>=30?'C':'D';
+    const mult={S:1.5,A:1.2,B:1,C:.8,D:.6}[g],ns={S:8,A:5,B:3,C:1,D:0}[g],money=Math.round(ses.tips*mult),before=street();
+    S.money+=money;S.buskDone++;if(g==='S'||g==='A')S.buskBonus=10;end();addSubs(ns,false);
+    result(`버스킹 ${g}등급`,[`팁 ${fmt(money)}코인 (x${mult})`,`신규 구독자 ${ns}명`,`누적 완료 ${S.buskDone}회`,street()!==before?`🎉 새 거리 해금: ${street()[0]}`:'',g==='S'||g==='A'?'다음 라이브에 시청자 보너스!':''].filter(Boolean));hud();drawScene()}
+}
+
+/* ───────── ⑤ 합방 ───────── */
+const RIVALS=[
+ {name:'동네 친구',fee:500,base:30,subs:5,desc:'들쭉날쭉한 실력',look:{gender:'m',hair:'mh4',color:'#8b5a2b',outfit:'m1'},v:t=>irnd(-20,25),taunt:['야 살살 해라 ㅋㅋ','나 연습 하나도 안 했어(진짜)']},
+ {name:'감성 발라더',fee:2000,base:42,subs:12,desc:'갈수록 감정이 올라감',look:{gender:'f',hair:'fh5',color:'#7d5bbe',outfit:'fd1'},v:t=>t/4,taunt:['이 감성, 따라올 수 있어?','후렴은 지금부터야...']},
+ {name:'속주 장인',fee:8000,base:52,subs:30,desc:'10초마다 몰아치는 속주',look:{gender:'m',hair:'mh7',color:'#d9607a',outfit:'md2'},v:t=>t%10<4?30:-5,taunt:['느려! 느려!','손가락 풀렸나?']},
+ {name:'클래식 천재',fee:25000,base:55,subs:80,desc:'후반에 완벽해짐',look:{gender:'f',hair:'fh8',color:'#111118',outfit:'cf2'},v:t=>t/2+irnd(-3,3),taunt:['음표 하나하나에 의미를 담으세요.','이제 카덴차입니다.']}];
+let rivalSel=0;
+function startCollab(){const r=RIVALS[rivalSel];if(!pay(r.fee))return;begin({mode:'collab',rival:r,me:1,them:1});say('🎤',`${r.name}와(과) 합방 대결 시작!`);say(r.name,r.taunt[0],'rv')}
+function tickCollab(a){
+  const r=ses.rival;if(a.playing&&!weird.on){ses.me+=a.score}ses.them+=Math.max(0,r.base+r.v(ses.sec));
+  const g=ses.me/(ses.me+ses.them)*100;if(ses.gauge)ses.gauge.style.width=g+'%';
+  if(ses.sec%12===0)say(r.name,g>50?line(['어라, 제법인데?','아직 안 끝났어!']):line(r.taunt),'rv');
+  if(Math.random()<.5)Math.random()<g/100?say('[내 팬] '+viewerName(),line(['{name} 이겨라!','우리 채널이 최고지','역전 가자!'])):say(`[${r.name} 팬]`,line(['역시 우리 언니오빠','이건 이겼다 ㅋㅋ','상대도 잘하긴 하네']),'rv');
+  overlay(`⏱ ${60-ses.sec}초 · 나 ${Math.round(g)}% : ${r.name} ${100-Math.round(g)}%`,weird.on&&'⚠️ 이상 연주 · 점수 정지');
+  if(ses.sec>=60){const win=ses.me>ses.them;end();
+    if(win){S.money+=r.fee*2;if(!S.badges.includes(r.name))S.badges.push(r.name);addSubs(r.subs,false);result('🎉 승리!',[`상금 ${fmt(r.fee*2)}코인`,`구독자 +${r.subs}`,`🎖 ${r.name} 승리 배지`])}
+    else result('아쉽게 패배',[`${r.name}에게 졌어요. 다시 도전해 보세요!`]);save();hud();render()}
+}
+
+/* ───────── ⑥ 순위 ───────── */
+const CHANNELS=[['동네 친구',25,1],['감성 발라더',260,3],['속주 장인',1400,9],['클래식 천재',12000,40],['피아노 새내기',3,.3],['방구석 연주회',8,.5],['직장인 건반',55,1],['OST 다락방',110,2],['재즈 골목',520,5],['뉴에이지 정원',900,6],['애니송 피아노',2600,14],['심야 야상곡',5200,22],['건반 위의 고양이',8000,30],['월드 피아니스트',30000,90]];
+const hash=s=>[...s].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261);
+function ranking(){
+  const d=new Date(),days=Math.max(0,Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(2026,11,1))/864e5));
+  const list=CHANNELS.map(([n,base,rate])=>({n,subs:base+Math.floor(days*rate)+hash(n+today())%Math.ceil(rate)}));
+  list.push({n:S.channel||'내 채널',subs:S.subs,me:true});return list.sort((a,b)=>b.subs-a.subs||(a.me?1:-1));
+}
+function isoWeek(){const d=new Date(),t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));t.setUTCDate(t.getUTCDate()+4-(t.getUTCDay()||7));return Math.ceil(((t-Date.UTC(t.getUTCFullYear(),0,1))/864e5+1)/7)}
+function checkRank(){const r=ranking().findIndex(x=>x.me)+1;if(S.bestRank&&r<S.bestRank){toast(`🎊 순위 상승! ${S.bestRank}위 → ${r}위`);['🎊','🎉','✨'].forEach(float)}if(!S.bestRank||r<S.bestRank){S.bestRank=r;save()}}
+
+/* ───────── 화면 구성 ───────── */
+let recName='';
+function finishRec(){
+  if(!rec)return;const notes=rec.notes.slice(0,15).map(x=>x.n),name=rec.name;
+  if(notes.length<8||new Set(notes).size<3){rec=null;toast('8음 이상, 서로 다른 음 3개 이상이 필요해요');return render()}
+  const iv=notes.slice(1).map((n,i)=>n-notes[i]),sig=iv.join(',');rec=null;recName='';
+  S.songs.push({name,iv});if(!S.rewarded.includes(sig)){S.rewarded.push(sig);S.money+=500;toast(`'${name}' 저장 · 500코인 지급`)}else toast(`'${name}' 저장`);save();hud();render();
+}
+function practicePanel(c){
+  c.append(el('p','곡명을 넣고 녹음한 뒤 멜로디를 8~15음 연주하세요. 조를 바꿔 쳐도 알아들어요.','note'));
+  if(rec){const st=el('p',`녹음 중 ${rec.notes.length}/15음 (8음 이상이면 저장 가능)`);rec.status=st;c.append(st,btn('저장',finishRec,'red'),btn('취소',()=>{rec=null;render()}))}
+  else{const i=el('input');i.type='text';i.placeholder='곡명';i.maxLength=20;i.value=recName;i.oninput=()=>recName=i.value;
+    c.append(i,btn('⏺ 녹음 시작',()=>{if(!recName.trim())return toast('곡명을 입력해 주세요');if(S.songs.length>=20)return toast('곡은 20개까지예요');rec={name:recName.trim(),notes:[]};render()},'red'))}
+  c.append(el('p',`📖 곡 도감 ${S.songs.length}곡`));
+  S.songs.forEach(s=>{const d=btn('삭제',null);twice('song:'+s.name,d,'한 번 더',()=>{S.songs=S.songs.filter(x=>x!==s);save();render()},render);c.append(row(s.name,`${s.iv.length+1}음`,d))});
+}
+function contestPanel(c){
+  if(ses){c.append(el('p','심사 중이에요. 실수·공백·장난 연주는 감점!','note'),btn('기권',()=>{end();drawScene()}));return}
+  const w=contestWear();c.append(el('p',w?`무대 의상: ${w.name}`:'⚠️ 콩쿨용 드레스·정장이 필요해요 (꾸미기·상점 → 옷가게)','note'));
+  CONTESTS.forEach(x=>c.append(row(`${x.name} 콩쿨`,`참가비 ${fmt(x.fee)} · 금상 ${fmt(x.prize[2])}`,btn('참가',()=>startContest(x),'red'))));
+  c.append(el('p',`보유 트로피: 금 ${S.trophies.filter(t=>t.medal==='금').length} · 은 ${S.trophies.filter(t=>t.medal==='은').length} · 동 ${S.trophies.filter(t=>t.medal==='동').length}`,'note'));
+}
+function buskPanel(c){
+  if(ses){c.append(btn('중단 (정산 없음)',()=>{end();drawScene()}));return}
+  c.append(el('p','참가비 0원 · 60초. 처음 20초에 8타 이상 치면 행인이 더 모여요. 8초 넘게 멈추면 떠나요.','note'),btn('🎸 버스킹 시작',startBusk,'red'),el('p',`거리: ${street()[0]} · 누적 ${S.buskDone}회`,'note'));
+  const next=STREETS.find(x=>S.buskDone<x[3]);if(next)c.append(el('p',`${next[3]}회 완료 시 '${next[0]}' 해금`,'note'));
+}
+function collabPanel(c){
+  if(ses){const bar=el('div',undefined,'bar'),i=el('i');ses.gauge=i;bar.append(i);c.append(bar,btn('기권',()=>{end();drawScene()}));return}
+  RIVALS.forEach((r,i)=>c.append(row(`${S.badges.includes(r.name)?'🎖 ':''}${r.name}`,`${r.desc} · 비용 ${fmt(r.fee)}`,btn(rivalSel===i?'선택됨':'선택',()=>{rivalSel=i;render()},rivalSel===i?'on':''))));
+  c.append(btn('⚔️ 대결 시작',startCollab,'red'));
+}
+function rankPanel(c){
+  const list=ranking(),me=list.findIndex(x=>x.me),next=list[me-1];
+  c.append(el('p',`📅 ${today()} · ${isoWeek()}주차 · ${tierOf(S.subs)}`),el('p',next?`${me+1}위 · '${next.n}' 추월까지 ${fmt(next.subs-S.subs+1)}명`:'🥇 전체 1위!'));
+  list.forEach((x,i)=>{const r=row(`${i+1}위  ${x.n}`,`구독자 ${fmt(x.subs)}명`);if(x.me)r.style.background='#5a2430';c.append(r)});
+}
+function livePanel(c){
+  const b=el('div',undefined,'tabs');
+  if(ses){b.append(btn('방송 종료',stopLive,'red'),btn(ses.rest?'▶ 방송 재개':'☕ 잠시 쉬기',()=>{ses.rest=!ses.rest;render()},ses.rest?'on':''))}
+  else b.append(btn('🔴 방송 시작',startLive,'red'));
+  c.append(b);
+}
+
+/* ───────── 꾸미기·상점 ───────── */
+let armed='',preview=null;
+function twice(key,button,label,fn,redraw){button.onclick=()=>{if(armed===key){armed='';return fn()}armed=key;button.textContent=label;setTimeout(()=>{if(armed===key){armed='';if(button.isConnected)redraw()}},3000)}}
+function buy(id,price){if(owns(id)||S.money<price)return false;S.money-=price;S.owned.push(id);save();hud();return true}
+// 상품 한 줄: 미리보기 · 구입(두 번 누르기) · 착용
+function itemRow(c,id,name,price,using,{tryOn,use,off,desc=''}){
+  const have=price===0||owns(id),bs=[];
+  if(!have&&tryOn)bs.push(btn('미리보기',tryOn));
+  if(!have){const lack=S.money<price,b=btn(lack?'잔액 부족':'구입',null,lack?'':'red');b.disabled=lack;if(!lack)twice(id,b,'한 번 더 구입',()=>{if(buy(id,price)){use();toast(`${name} 구입 완료!`)}},render);bs.push(b)}
+  else if(using)bs.push(off?btn('해제',off):btn('착용 중',null,'on'));
+  else bs.push(btn('착용',use,'red'));
+  c.append(row(name,(price?have?'보유':`${fmt(price)}코인`:'무료')+(desc?' · '+desc:''),...bs));
+}
+const apply=fn=>{fn();preview=null;save();render()};
+function swatches(c){
+  const box=el('div',undefined,'tabs');
+  COLORS.forEach(([col,price])=>{const have=!price||owns(col),b=btn(have?'':'🔒',null,'sw'+(S.color===col?' on':''));b.style.background=col;
+    b.onclick=()=>{if(have)return apply(()=>{S.color=col;S.fresh={...S.fresh,hair:true}});preview={...lookOf(),color:col,buy:[col,price]};render()};box.append(b)});
+  c.append(box);
+  const p=preview?.buy;
+  if(p){const lack=S.money<p[1],b=btn(lack?`잔액 부족 (${fmt(p[1])})`:`이 색 구입 ${fmt(p[1])}코인`,null,'red');b.disabled=lack;
+    if(!lack)twice('color',b,'한 번 더 누르면 구입',()=>{if(buy(p[0],p[1]))apply(()=>{S.color=p[0];S.fresh={...S.fresh,hair:true}})},render);c.append(b)}
+}
+function shopPanel(c){
+  c.append(tabsRow([['salon','💇 미용실'],['cloth','👗 옷가게'],['music','🎹 악기점'],['room','🛋 방 꾸미기']],shopSub,k=>{shopSub=k;preview=null;render()}));
+  if(preview)c.append(btn('↩ 미리보기 끝내기',()=>{preview=null;render()}));
+  const goods=cat=>GOODS.filter(g=>g.cat===cat).forEach(g=>itemRow(c,g.id,g.name,g.price,S.equip[g.slot]===g.id,{desc:g.fx,
+    tryOn:()=>{preview={...lookOf(),acc:cat==='acc'?[g.id]:lookOf().acc,skin:g.slot==='skin'?g.id:undefined,slot:g.slot,item:g.id};render()},
+    use:()=>apply(()=>S.equip[g.slot]=g.id),off:()=>apply(()=>delete S.equip[g.slot])}));
+  if(shopSub==='salon'){
+    c.append(row('성별','성별에 따라 머리와 옷이 달라요',btn('여',()=>setGender('f'),S.gender==='f'?'on':''),btn('남',()=>setGender('m'),S.gender==='m'?'on':'')));
+    c.append(el('p','염색'));swatches(c);c.append(el('p','헤어'));
+    HAIRS[S.gender].forEach(h=>itemRow(c,h.id,h.name,h.price,S.hair===h.id,{tryOn:()=>{preview={...lookOf(),hair:h.id};render()},use:()=>apply(()=>{S.hair=h.id;S.fresh={...S.fresh,hair:true}})}));
+  }else if(shopSub==='cloth'){
+    for(const [cat,title] of [['day','일상·방송용'],['contest','콩쿨용'],['theme','테마·시즌']]){c.append(el('p',title));
+      OUTFITS.filter(o=>o.cat===cat&&(!o.g||o.g===S.gender)&&(owns(o.id)||o.id!==(S.gender==='m'?'dress':'tux'))).forEach(o=>itemRow(c,o.id,o.name,o.price,S.outfit===o.id,{tryOn:()=>{preview={...lookOf(),outfit:o.id};render()},use:()=>apply(()=>{S.outfit=o.id;S.fresh={...S.fresh,outfit:true}})}))}
+    c.append(el('p','소품'));goods('acc');
+  }else if(shopSub==='music')goods('gear');
+  else{
+    c.append(row('🏆 트로피 전시',S.trophies.length?`${S.trophies.length}개 보유 (최근 5개 전시)`:'콩쿨에서 입상하면 받아요',btn(S.showTrophy?'ON':'OFF',()=>apply(()=>S.showTrophy=!S.showTrophy),S.showTrophy?'on':'')));
+    goods('room');
+  }
+}
+function setGender(g){if(S.gender===g)return;apply(()=>{S.gender=g;S.hair=HAIRS[g][0].id;S.outfit=OUTFITS.find(o=>o.g===g).id})}
+
+const TABS=[['live','🔴 라이브'],['practice','🎼 연습실'],['contest','🏆 콩쿨'],['busk','🎸 버스킹'],['collab','⚔️ 합방'],['rank','📊 순위'],['shop','🛍 꾸미기·상점']];
+function render(){
+  $('tabs').innerHTML='';TABS.forEach(([k,n])=>$('tabs').append(btn(n,()=>{if(ses&&k!==tab)return toast('진행 중인 활동을 먼저 종료해 주세요');rec=null;preview=null;armed='';tab=k;render();$('ctrl').scrollTop=0},k===tab?'on':'')));
+  const c=$('ctrl'),y=c.scrollTop;c.innerHTML='';
+  $('side').classList.toggle('full',['practice','rank','shop'].includes(tab)||(!ses&&['contest','busk','collab'].includes(tab)));
+  $('say').classList.toggle('hidden',tab!=='live');
+  $('playbar').classList.toggle('hidden',tab==='rank'||tab==='shop');
+  ({live:livePanel,practice:practicePanel,contest:contestPanel,busk:buskPanel,collab:collabPanel,rank:rankPanel,shop:shopPanel})[tab](c);
+  c.scrollTop=y;
+  if(preview){const slot=preview.slot,keep=slot&&S.equip[slot];if(slot)S.equip[slot]=preview.item;drawScene(view(),preview,preview.skin??S.equip.skin);if(slot){if(keep)S.equip[slot]=keep;else delete S.equip[slot]}}
+  else drawScene();
+  hud();sizeKeys();
+  if(tab==='rank')checkRank();
+}
+
+/* ───────── 창: 채널 설정·구독자·백업 ───────── */
+function openModal(title){$('mtitle').textContent=title;$('mbody').innerHTML='';$('modal').classList.remove('hidden')}
+const closeModal=()=>$('modal').classList.add('hidden');$('mclose').onclick=closeModal;
+function settings(){
+  openModal('⚙️ 채널 설정');const c=$('mbody'),a=el('input'),b=el('input');a.type=b.type='text';a.maxLength=20;b.maxLength=12;a.value=S.channel;b.value=S.name;a.placeholder='채널명';b.placeholder='캐릭터 이름';
+  c.append(el('p','채널명'),a,el('p','캐릭터 이름'),b,el('p','성별·머리·옷은 꾸미기·상점에서 바꿔요.','note'),btn('저장',()=>{S.channel=a.value.trim()||'나의 피아노';S.name=b.value.trim()||'하루';save();closeModal();render()},'red'));
+}
+const grade=x=>x.money>=30000?'💎 VIP':x.money>=5000?'⭐ 단골':'🌱 새싹';
+let subSort='new';
+function subscribers(){
+  openModal(`👥 구독자 ${fmt(S.subs)}명`);const c=$('mbody');
+  c.append(tabsRow([['new','최신순'],['money','후원순'],['name','이름순']],subSort,k=>{subSort=k;subscribers()}));
+  const l=S.list.slice();if(subSort==='money')l.sort((a,b)=>b.money-a.money);else if(subSort==='name')l.sort((a,b)=>a.n.localeCompare(b.n,'ko'));else l.reverse();
+  l.slice(0,100).forEach(x=>{const t=btn(x.thanked===today()?'인사 완료':'💌 인사',()=>{x.thanked=today();save();say(S.name,`${x.n}님 구독 감사해요!`,'me');say(x.n,'헉 감사합니다 ❤️');subscribers()});t.disabled=x.thanked===today();
+    const d=btn('차단',null);twice('del:'+x.n,d,'한 번 더',()=>{S.list=S.list.filter(y=>y!==x);S.blocked.push(x.n);S.subs=Math.max(0,S.subs-1);save();hud();subscribers()},subscribers);
+    c.append(row(`${grade(x)} ${x.n}`,`${x.d} · 후원 ${fmt(x.money)}`,t,d))});
+  if(!l.length)c.append(el('p','새 구독자가 생기면 여기에 표시돼요'));
+}
+function backup(){
+  if(ses)return toast('활동을 종료한 뒤 사용해 주세요');openModal('💾 백업·복원');const t=el('textarea');t.value=JSON.stringify(S);
+  $('mbody').append(el('p','복사해서 메모 앱에 보관하세요. 복원은 보관한 글자를 붙여넣고 누르세요.','note'),t,
+    btn('📋 복사',()=>{t.select();navigator.clipboard?.writeText(t.value).then(()=>toast('복사했어요'),()=>toast('직접 선택해서 복사해 주세요'))}),
+    btn('복원',()=>{try{const d=JSON.parse(t.value);if(typeof d.channel!=='string'||!Number.isFinite(d.money))throw 0;S=sanitize(d);save();closeModal();render();toast('✅ 복원했어요')}catch(e){toast('백업 글자가 올바르지 않아요')}},'red'));
+}
+$('setBtn').onclick=settings;$('subBtn').onclick=subscribers;$('backupBtn').onclick=backup;
+$('say').onsubmit=e=>{e.preventDefault();const t=$('msg').value.trim();if(!t)return;say(S.name,t,'me');$('msg').value='';if(ses)setTimeout(()=>say(viewerName(),line(['{name}님 안녕!','ㅋㅋㅋ','넵!!','읽어줬다 😆'])),900)};
+
+render();
+if(!S.channel)settings();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
